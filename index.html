@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CT 200h">
+<title>CT 200h Dashboard</title>
+<style>
+  :root { --bg:#0e1116; --card:#171b22; --line:#262c36; --text:#e8ecf1; --muted:#8b95a3;
+          --ok:#3ccf8e; --watch:#f5b942; --check:#ff5f5f; --accent:#5aa9ff; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+         background:var(--bg); color:var(--text); padding-bottom:env(safe-area-inset-bottom); }
+  header { position:sticky; top:0; z-index:5; background:rgba(14,17,22,.95); backdrop-filter:blur(8px);
+           padding:calc(12px + env(safe-area-inset-top)) 16px 12px; border-bottom:1px solid var(--line); }
+  .hrow { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  h1 { font-size:17px; margin:0; font-weight:600; }
+  .status { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:7px; margin-top:6px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#444c58; display:inline-block; flex:none; }
+  .dot.on { background:var(--ok); } .dot.busy { background:var(--watch); } .dot.off { background:var(--check); }
+  main { padding:14px; max-width:900px; margin:0 auto; }
+  .hero, .grid, .trip { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+  @media (min-width:700px) { .hero,.grid,.trip { grid-template-columns:repeat(4,1fr); } }
+  .hero { margin-bottom:10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .tap { cursor:pointer; }
+  .card .top { display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--muted); gap:6px; }
+  .val { font-size:26px; font-weight:600; margin-top:4px; font-variant-numeric:tabular-nums; }
+  .hero .val { font-size:34px; }
+  .val small { font-size:13px; color:var(--muted); font-weight:400; margin-left:3px; }
+  .na { font-size:14px; color:var(--muted); font-weight:400; }
+  .about { display:none; font-size:13px; line-height:1.5; color:#c3cad4; margin-top:8px;
+           border-top:1px solid var(--line); padding-top:8px; }
+  .card.open { grid-column:1 / -1; } .card.open .about { display:block; }
+  .s-ok { background:var(--ok); } .s-watch { background:var(--watch); } .s-check { background:var(--check); }
+  h2 { font-size:13px; margin:24px 0 8px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.6px; }
+  .trip .val { font-size:22px; }
+  .code { padding:10px 0; border-bottom:1px solid var(--line); }
+  .code:last-child { border-bottom:none; }
+  .code b { font-family:ui-monospace,Menlo,monospace; font-size:16px; margin-right:8px; }
+  .code .desc { font-size:14px; margin:4px 0 8px; }
+  .tag { font-size:11px; padding:2px 8px; border-radius:20px; }
+  .tag.stored { background:#4a1f22; color:#ffb3b3; } .tag.pending { background:#4a3a14; color:#ffd98a; }
+  button { background:#232a35; color:var(--text); border:1px solid #333c4a; border-radius:10px;
+           padding:10px 14px; font-size:14px; cursor:pointer; font-family:inherit; }
+  button:active { background:#2b3442; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#06121f; font-weight:600; }
+  button.danger { border-color:#6b2a2e; color:#ffb3b3; }
+  button:disabled { opacity:.45; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:12px; }
+  .muted { color:var(--muted); font-size:13px; line-height:1.5; }
+  .box { border-radius:10px; padding:12px; font-size:13px; line-height:1.5; margin-top:12px; }
+  .warn { background:#2a1d10; border:1px solid #5a3d14; display:none; }
+  .info { background:#122033; border:1px solid #1f3a5c; }
+  .toast { position:fixed; bottom:calc(20px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+           background:#2b3442; padding:10px 16px; border-radius:10px; font-size:14px; opacity:0;
+           transition:opacity .2s; pointer-events:none; max-width:90vw; }
+  .toast.show { opacity:1; }
+  .legend { display:flex; gap:12px; font-size:11px; color:var(--muted); margin:0 0 10px; flex-wrap:wrap; }
+  .legend span { display:flex; align-items:center; gap:5px; }
+  pre#log { white-space:pre-wrap; word-break:break-all; font-size:11px; color:#aab3bf; max-height:260px;
+            overflow:auto; background:#0b0d11; border:1px solid var(--line); border-radius:8px; padding:8px; margin:10px 0 0; }
+  details summary { cursor:pointer; color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <h1>2012 Lexus CT 200h</h1>
+    <button class="primary" id="connectBtn" onclick="connectOrDisconnect()">Connect</button>
+  </div>
+  <div class="status"><span class="dot" id="dot"></span><span id="msg">Not connected</span></div>
+</header>
+
+<main>
+  <div class="box info" id="setupNote" style="display:none"></div>
+
+  <div class="legend">
+    <span><i class="dot s-ok"></i> Normal</span>
+    <span><i class="dot s-watch"></i> Keep an eye on it</span>
+    <span><i class="dot s-check"></i> Worth checking</span>
+    <span>Tap a card to learn about it</span>
+  </div>
+  <div class="hero" id="hero"></div>
+  <div class="grid" id="grid"></div>
+
+  <h2>This drive</h2>
+  <div class="trip" id="trip"></div>
+  <div class="row"><button onclick="exportLog()">Export drive log (CSV)</button>
+    <button onclick="resetTrip()">Reset drive</button></div>
+
+  <h2>Trouble codes</h2>
+  <div class="card">
+    <div class="muted" id="mil"></div>
+    <div id="codelist"><div class="muted">Connect, then tap “Read codes” to check the car’s computer.</div></div>
+    <div class="row">
+      <button class="primary" onclick="readCodes()">Read codes</button>
+      <button class="danger" onclick="document.getElementById('clearbox').style.display='block'">Clear codes…</button>
+    </div>
+    <div class="box warn" id="clearbox">
+      <b>Before you clear:</b> clearing turns off the check-engine light but doesn’t fix anything. It also erases
+      the snapshot the car saved when the fault happened and resets the emissions “readiness” checks, so the car can
+      fail an inspection until it’s been driven for a few days. Only clear after a repair.
+      <div class="row"><button class="danger" onclick="clearCodes()">Yes, clear the codes</button>
+      <button onclick="document.getElementById('clearbox').style.display='none'">Cancel</button></div>
+    </div>
+  </div>
+
+  <h2>Help</h2>
+  <div class="card">
+    <details>
+      <summary>Connection log (send this to Claude if something isn’t working)</summary>
+      <div class="row"><button onclick="copyLog()">Copy log</button>
+        <button onclick="connectAny()">Connect (show all Bluetooth devices)</button>
+        <button onclick="startDemo()">Demo mode</button></div>
+      <pre id="log"></pre>
+    </details>
+  </div>
+  <p class="muted" style="text-align:center;margin:22px 0 8px">Don’t use this while driving. Have a passenger watch it, or check it when you’re parked.</p>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+// =====================================================================
+// Sensors: standard OBD-II "mode 01" readings and how to decode them.
+// A, B = the first and second data bytes the car sends back.
+// =====================================================================
+const SENSORS = [
+  { key:"speed", pid:"0D", bytes:1, label:"Speed", unit:"mph", hero:true,
+    calc:(A)=>A*0.621371, ok:[0,85], watch:[0,100],
+    about:"Vehicle speed as the car's computer sees it." },
+  { key:"rpm", pid:"0C", bytes:2, label:"Engine RPM", unit:"rpm", hero:true, dp:0,
+    calc:(A,B)=>(A*256+B)/4, ok:[0,4500], watch:[0,5500],
+    about:"How fast the gas engine is spinning. On your hybrid it often reads 0 even while you're driving, because the car shuts the engine off and runs on the electric motor at low speeds and when coasting. That's normal, and it's where the good mpg comes from." },
+  { key:"hv_battery", pid:"5B", bytes:1, label:"Hybrid battery charge", unit:"%", hero:true,
+    calc:(A)=>A*100/255, ok:[40,85], watch:[30,90],
+    about:"State of charge of the big hybrid battery. The car keeps it in a middle band (roughly 40–80%) on purpose, which helps the battery last. If it swings to the edges a lot, or drops fast under light load, the pack may be aging. Some cars don't report this one over standard OBD; if so it shows 'not reported'." },
+  { key:"coolant", pid:"05", bytes:1, label:"Coolant temp", unit:"°F", hero:true, dp:0,
+    calc:(A)=>(A-40)*9/5+32, ok:[-40,220], watch:[-40,235],
+    about:"Engine temperature. A warm engine usually sits around 180–215°F. It's lower right after a cold start, and on a hybrid it can drift down while the engine is off. Readings that keep climbing above about 225°F can mean a cooling problem." },
+  { key:"battery12v", pid:"42", bytes:2, label:"12V system voltage", unit:"V", dp:2,
+    calc:(A,B)=>(A*256+B)/1000, ok:[13.0,15.0], watch:[12.2,15.3],
+    about:"Voltage of the small 12V battery that powers the computers. With the car in READY it should sit around 13.5–14.8V (the hybrid system charges it). Below about 12.4V with the car on means the 12V battery is weak, a common cause of strange warning lights on older hybrids." },
+  { key:"load", pid:"04", bytes:1, label:"Engine load", unit:"%",
+    calc:(A)=>A*100/255, ok:[0,85], watch:[0,100],
+    about:"How hard the gas engine is working compared to its maximum. High numbers are normal when you accelerate hard or climb hills." },
+  { key:"throttle", pid:"11", bytes:1, label:"Throttle position", unit:"%",
+    calc:(A)=>A*100/255, ok:[0,100], watch:[0,100],
+    about:"How far the engine's throttle is open. On a hybrid the computer decides this, not your foot directly." },
+  { key:"stft", pid:"06", bytes:1, label:"Short-term fuel trim", unit:"%",
+    calc:(A)=>(A-128)*100/128, ok:[-10,10], watch:[-20,20],
+    about:"Second-by-second fuel correction. The computer adds (+) or removes (−) fuel to keep the air/fuel mix right. Bouncing around ±10% is normal." },
+  { key:"ltft", pid:"07", bytes:1, label:"Long-term fuel trim", unit:"%",
+    calc:(A)=>(A-128)*100/128, ok:[-10,10], watch:[-15,15],
+    about:"The learned fuel correction over time. Steady values beyond about ±10% suggest something like a vacuum leak (positive) or a leaking injector (negative), often before a check-engine light comes on." },
+  { key:"intake", pid:"0F", bytes:1, label:"Intake air temp", unit:"°F", dp:0,
+    calc:(A)=>(A-40)*9/5+32, ok:[-40,140], watch:[-40,160],
+    about:"Temperature of the air going into the engine. Usually close to the outside temperature while moving, and warmer when sitting still." },
+  { key:"fuel", pid:"2F", bytes:1, label:"Fuel level", unit:"%", dp:0,
+    calc:(A)=>A*100/255, ok:[15,100], watch:[5,100],
+    about:"Fuel tank level as a percent. Toyota hybrids often don't report this one." },
+];
+
+// Common codes with a short plain-English name. Anything not listed still shows,
+// and "Copy for Claude" works for every code.
+const CODE_NAMES = {
+  P0100:"Mass air flow (MAF) sensor circuit", P0101:"Mass air flow sensor range/performance",
+  P0113:"Intake air temp sensor reading high", P0117:"Coolant temp sensor reading low",
+  P0118:"Coolant temp sensor reading high", P0128:"Engine not warming up enough (often the thermostat)",
+  P0135:"Upstream oxygen/air-fuel sensor heater circuit", P0141:"Downstream oxygen sensor heater circuit",
+  P0171:"Engine running lean (too much air / not enough fuel)", P0172:"Engine running rich (too much fuel)",
+  P0300:"Random or multiple cylinder misfire", P0301:"Cylinder 1 misfire", P0302:"Cylinder 2 misfire",
+  P0303:"Cylinder 3 misfire", P0304:"Cylinder 4 misfire",
+  P0420:"Catalytic converter efficiency below threshold",
+  P0440:"EVAP (fuel vapor) system malfunction", P0441:"EVAP system incorrect purge flow",
+  P0442:"EVAP system small leak", P0446:"EVAP vent control circuit", P0455:"EVAP system large leak (check gas cap)",
+  P0456:"EVAP system very small leak (check gas cap)",
+  P0A7F:"Hybrid battery pack deterioration", P0A80:"Replace hybrid battery pack",
+  P0A93:"Inverter cooling system performance", P3000:"Hybrid (HV) battery system malfunction",
+};
+
+// =====================================================================
+// Bluetooth + ELM327 (the "language" OBD adapters speak)
+// =====================================================================
+// Bluetooth "services" that different adapter brands use for their data channel.
+// We look through all of them and use whichever the adapter has.
+const SERVICES = [
+  0xfff0,                                   // OBDLink CX and many generic adapters
+  0xffe0,                                   // Veepeak, LELink and other generic adapters
+  0x18f0,                                   // some generic ELM327 BLE adapters
+  "e7810a71-73ae-499d-8c15-faa9aef0c3f2",   // Vgate iCar Pro / vLinker BLE
+];
+const SVC = SERVICES[0];
+let device = null, rxChar = null, txChar = null, connected = false, polling = false, demo = false;
+let rxBuf = "", pending = null, queue = Promise.resolve();
+const unsupported = new Set();
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+function log(m) {
+  const el = document.getElementById("log");
+  el.textContent += `[${new Date().toLocaleTimeString()}] ${m}\n`;
+  if (el.textContent.length > 20000) el.textContent = el.textContent.slice(-15000);
+  el.scrollTop = el.scrollHeight;
+}
+function setStatus(text, kind) {
+  document.getElementById("msg").textContent = text;
+  document.getElementById("dot").className = "dot " + (kind || "");
+}
+
+function onNotify(e) {
+  rxBuf += dec.decode(e.target.value);
+  if (rxBuf.includes(">") && pending) {
+    const out = rxBuf.split(">")[0];
+    rxBuf = "";
+    const p = pending; pending = null; clearTimeout(p.timer); p.resolve(out);
+  }
+}
+
+// Send one command and wait for the ">" prompt. Commands run one at a time.
+function send(cmd, timeout = 2000) {
+  const job = queue.then(() => new Promise(async (resolve) => {
+    if (!txChar) return resolve("");
+    rxBuf = "";
+    pending = { resolve, timer: setTimeout(() => { pending = null; log(`timeout: ${cmd}`); resolve("TIMEOUT"); }, timeout) };
+    const data = enc.encode(cmd + "\r");
+    try {
+      for (let i = 0; i < data.length; i += 20) {
+        const chunk = data.slice(i, i + 20);
+        if (txChar.properties.write && txChar.writeValueWithResponse) await txChar.writeValueWithResponse(chunk);
+        else if (txChar.writeValueWithoutResponse) await txChar.writeValueWithoutResponse(chunk);
+        else await txChar.writeValue(chunk);
+      }
+    } catch (err) { log(`write failed (${cmd}): ${err}`); clearTimeout(pending?.timer); pending = null; resolve("ERROR"); }
+  }));
+  queue = job.catch(() => {});
+  return job.then(r => r.replace(/\r/g, "\n").trim());
+}
+
+async function connectOrDisconnect() {
+  if (connected || demo) return disconnect();
+  await connect(false);
+}
+function connectAny() { connect(true); }
+
+async function connect(any) {
+  if (!navigator.bluetooth) {
+    showSetup(); toast("This browser can't use Bluetooth. Open this page in the Bluefy app.");
+    log("navigator.bluetooth missing (Safari/Chrome on iPhone don't support Web Bluetooth; use Bluefy).");
+    return;
+  }
+  try {
+    setStatus("Choose your adapter…", "busy");
+    const known = ["OBDLink", "IOS-Vlink", "vLinker", "VEEPEAK", "Veepeak", "OBDBLE", "OBDII", "OBD", "LELink", "V-LINK", "Android-Vlink"];
+    device = await navigator.bluetooth.requestDevice(any
+      ? { acceptAllDevices: true, optionalServices: SERVICES }
+      : { filters: [...known.map(n => ({ namePrefix: n })), ...SERVICES.map(s => ({ services: [s] }))],
+          optionalServices: SERVICES });
+    log(`picked: ${device.name || "(no name)"}`);
+    device.addEventListener("gattserverdisconnected", () => {
+      log("adapter disconnected"); connected = false; polling = false; txChar = null;
+      setStatus("Disconnected", "off"); document.getElementById("connectBtn").textContent = "Connect";
+    });
+    setStatus("Connecting…", "busy");
+    const server = await device.gatt.connect();
+    // Find the adapter's data channel: one characteristic that sends us data (notify)
+    // and one we can write commands to. Some adapters use the same one for both.
+    rxChar = txChar = null;
+    for (const uuid of SERVICES) {
+      let svc;
+      try { svc = await server.getPrimaryService(uuid); } catch (e) { continue; }
+      const chars = await svc.getCharacteristics();
+      log(`service ${uuid}: ${chars.map(c => `${c.uuid.slice(4, 8)}[${["notify", "write", "writeWithoutResponse"].filter(p => c.properties[p]).join("/")}]`).join(", ")}`);
+      const rx = chars.find(c => c.properties.notify || c.properties.indicate);
+      const tx = chars.find(c => (c.properties.write || c.properties.writeWithoutResponse) && c !== rx)
+              || chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
+      if (rx && tx) { rxChar = rx; txChar = tx; log(`using service ${uuid}`); break; }
+    }
+    if (!rxChar) throw new Error("This adapter's data channel wasn't recognized. Copy the log and send it to Claude.");
+    await rxChar.startNotifications();
+    rxChar.addEventListener("characteristicvaluechanged", onNotify);
+    log("bluetooth connected, starting adapter setup");
+    connected = true;
+    document.getElementById("connectBtn").textContent = "Disconnect";
+    await initElm();
+  } catch (err) {
+    log(`connect error: ${err}`);
+    setStatus("Couldn't connect. Is the car in READY?", "off");
+  }
+}
+
+async function initElm() {
+  setStatus("Talking to the adapter…", "busy");
+  const steps = [["ATZ", 4000], ["ATE0"], ["ATL0"], ["ATS0"], ["ATH0"], ["ATAT1"], ["ATSP0"]];
+  for (const [c, t] of steps) log(`${c} → ${(await send(c, t)).replace(/\n/g, " | ")}`);
+  setStatus("Finding the car's computer…", "busy");
+  const r = await send("0100", 12000);
+  log(`0100 → ${r.replace(/\n/g, " | ")}`);
+  if (!/41\s?00/.test(r.replace(/\s/g, ""))) {
+    setStatus("Adapter connected, but the car isn't answering. Is it in READY?", "off");
+    log("car did not answer 0100. Check the car is ON/READY and the adapter is fully seated.");
+    return;
+  }
+  log(`protocol → ${await send("ATDPN")}`);
+  setStatus(`Connected to ${device.name || "adapter"}`, "on");
+  toast("Connected!");
+  startPolling();
+}
+
+// Parse a mode-01 reply like "410C1AF8" (may have several lines if several computers answer).
+function parse01(resp, pid) {
+  const lines = resp.split("\n").map(l => l.replace(/\s/g, "").replace(/^\d:/, "")).filter(Boolean);
+  for (const l of lines) {
+    const i = l.indexOf("41" + pid);
+    if (i === 0) {
+      const bytes = l.slice(4).match(/../g) || [];
+      return bytes.map(h => parseInt(h, 16));
+    }
+  }
+  return null;
+}
+
+async function startPolling() {
+  if (polling) return;
+  polling = true;
+  try { if (navigator.wakeLock) await navigator.wakeLock.request("screen"); } catch (e) {}
+  while (polling && connected) {
+    const values = {};
+    for (const s of SENSORS) {
+      if (!polling) break;
+      if (unsupported.has(s.pid)) { values[s.key] = null; continue; }
+      const r = await send("01" + s.pid, 1500);
+      const b = parse01(r, s.pid);
+      if (!b || b.length < s.bytes) {
+        values[s.key] = null;
+        if (/NO DATA|\?/.test(r)) { unsupported.add(s.pid); log(`${s.label}: not reported by this car`); }
+        continue;
+      }
+      values[s.key] = round(s.calc(b[0], b[1]), s.dp ?? 1);
+    }
+    update(values);
+  }
+}
+
+function disconnect() {
+  polling = false; demo = false; connected = false;
+  try { device?.gatt?.disconnect(); } catch (e) {}
+  setStatus("Not connected", ""); document.getElementById("connectBtn").textContent = "Connect";
+}
+
+// =====================================================================
+// Trouble codes (mode 03 = confirmed, mode 07 = pending, mode 04 = clear)
+// =====================================================================
+function decodeDtc(b1, b2) {
+  const letter = "PCBU"[b1 >> 6];
+  return letter + ((b1 >> 4) & 3) + (b1 & 15).toString(16).toUpperCase() +
+         b2.toString(16).toUpperCase().padStart(2, "0");
+}
+
+// With headers on, each line is "7E8" + CAN frame bytes. Reassemble multi-frame replies per computer.
+function parseDtcReply(resp, modeByte) {
+  const msgs = {};
+  for (let raw of resp.split("\n")) {
+    const l = raw.replace(/\s/g, "");
+    if (!/^[0-9A-F]{3}[0-9A-F]{2,}$/i.test(l)) continue;
+    const hdr = l.slice(0, 3), b = (l.slice(3).match(/../g) || []).map(h => parseInt(h, 16));
+    const type = b[0] >> 4;
+    if (type === 0) msgs[hdr] = { len: b[0] & 15, data: b.slice(1, 1 + (b[0] & 15)) };
+    else if (type === 1) msgs[hdr] = { len: ((b[0] & 15) << 8) + b[1], data: b.slice(2) };
+    else if (type === 2 && msgs[hdr]) msgs[hdr].data.push(...b.slice(1));
+  }
+  const codes = new Set();
+  for (const m of Object.values(msgs)) {
+    const d = m.data.slice(0, m.len);
+    if (d[0] !== modeByte) continue;
+    for (let i = 2; i + 1 < d.length; i += 2) if (d[i] || d[i + 1]) codes.add(decodeDtc(d[i], d[i + 1]));
+  }
+  return [...codes];
+}
+
+// Freeze frame (mode 02): the snapshot the car saved the moment a code was set.
+// Request "02 PID 00" (frame 0); the reply looks like "42 PID 00 A B".
+let freeze = null;
+function parse02(resp, pid) {
+  for (const raw of resp.split("\n")) {
+    const l = raw.replace(/\s/g, "").replace(/^\d:/, "");
+    if (l.startsWith("42" + pid + "00")) return (l.slice(6).match(/../g) || []).map(h => parseInt(h, 16));
+  }
+  return null;
+}
+async function readFreezeFrame() {
+  const head = parse02(await send("020200", 2000), "02");
+  if (!head || head.length < 2 || (!head[0] && !head[1])) { log("no freeze frame stored"); return null; }
+  const ff = { code: decodeDtc(head[0], head[1]), values: {} };
+  for (const s of SENSORS) {
+    if (s.key === "fuel") continue;
+    const b = parse02(await send("02" + s.pid + "00", 1500), s.pid);
+    if (b && b.length >= s.bytes) ff.values[s.key] = round(s.calc(b[0], b[1]), s.dp ?? 1);
+  }
+  log(`freeze frame for ${ff.code}: ${JSON.stringify(ff.values)}`);
+  return ff;
+}
+function freezeHTML(ff) {
+  const rows = SENSORS.filter(s => ff.values[s.key] != null)
+    .map(s => `<div class="card" style="padding:8px 10px"><div class="top"><span>${s.label}</span></div>
+      <div class="val" style="font-size:18px">${ff.values[s.key]}<small>${s.unit}</small></div></div>`).join("");
+  return `<div style="margin-top:14px"><div class="muted"><b style="color:var(--text)">Snapshot when ${ff.code} was set</b><br>
+    What the car was doing the moment it saved this code. It helps narrow down the cause
+    (for example: was the engine cold, at idle, or under load?).</div>
+    <div class="trip" style="margin-top:8px">${rows || '<div class="muted">The car saved the code but no readings.</div>'}</div></div>`;
+}
+function freezeText(ff) {
+  return SENSORS.filter(s => ff.values[s.key] != null).map(s => `${s.label} ${ff.values[s.key]}${s.unit}`).join(", ");
+}
+
+async function readCodes() {
+  const list = document.getElementById("codelist"), mil = document.getElementById("mil");
+  let stored, pend, milOn = null;
+  if (demo) { ({ stored, pend, milOn } = demoCodes); freeze = stored.length ? demoFreeze : null; }
+  else {
+    if (!connected) { toast("Connect to the car first."); return; }
+    list.innerHTML = '<div class="muted">Reading…</div>';
+    polling = false; await new Promise(r => setTimeout(r, 300));
+    const st = parse01(await send("0101", 2000), "01");
+    if (st) milOn = !!(st[0] & 0x80);
+    await send("ATH1");
+    const r3 = await send("03", 4000), r7 = await send("07", 4000);
+    await send("ATH0");
+    log(`03 → ${r3.replace(/\n/g, " | ")}`); log(`07 → ${r7.replace(/\n/g, " | ")}`);
+    stored = parseDtcReply(r3, 0x43); pend = parseDtcReply(r7, 0x47).filter(c => !stored.includes(c));
+    freeze = null;
+    if (stored.length) { list.innerHTML = '<div class="muted">Reading the snapshot the car saved…</div>'; freeze = await readFreezeFrame(); }
+    startPolling();
+  }
+  mil.textContent = milOn === true ? "Check-engine light: ON" : milOn === false ? "Check-engine light: off" : "";
+  const all = [...stored.map(c => [c, "stored"]), ...pend.map(c => [c, "pending"])];
+  if (!all.length) { list.innerHTML = '<div class="muted" style="padding:10px 0">No trouble codes. 👍</div>'; return; }
+  list.innerHTML = all.map(([c, kind]) => `<div class="code">
+      <div><b>${c}</b><span class="tag ${kind}">${kind === "stored" ? "Confirmed" : "Pending (seen once, not confirmed yet)"}</span></div>
+      <div class="desc">${CODE_NAMES[c] || (c[1] === "1" || c[1] === "3" ? "Lexus/Toyota-specific code" : "Code not in the built-in list")}</div>
+      <button onclick="copyForClaude('${c}')">Copy for Claude</button></div>`).join("")
+    + (freeze ? freezeHTML(freeze) : "");
+}
+
+async function clearCodes() {
+  document.getElementById("clearbox").style.display = "none";
+  if (demo) { demoCodes = { stored: [], pend: [], milOn: false }; toast("Codes cleared."); return readCodes(); }
+  if (!connected) { toast("Connect to the car first."); return; }
+  polling = false; await new Promise(r => setTimeout(r, 300));
+  const r = await send("04", 4000); log(`04 → ${r}`);
+  toast(/44/.test(r) ? "Codes cleared." : "The car didn't confirm. Check the log.");
+  startPolling(); readCodes();
+}
+
+function copyForClaude(code) {
+  const name = CODE_NAMES[code];
+  const snap = freeze && freeze.code === code ? `When the code was set, the car recorded: ${freezeText(freeze)}. ` : "";
+  const text = `My 2012 Lexus CT 200h has trouble code ${code}${name ? ` (${name})` : ""}. ` + snap +
+    `Help me understand what it means on this car, the most likely causes in order, what I can check myself, and what part I might need to replace.`;
+  copy(text, "Copied. Paste it into your chat with Claude.");
+}
+
+// =====================================================================
+// Display, trip stats and logging
+// =====================================================================
+let trip, samples = [];
+function resetTrip() { trip = { start: Date.now(), moving: 0, ev: 0, maxCoolant: null, min12v: null, last: null }; samples = []; renderTrip(); }
+const round = (v, dp) => Math.round(v * 10 ** dp) / 10 ** dp;
+const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+function statusOf(s, v) {
+  if (v == null) return "";
+  if (v >= s.ok[0] && v <= s.ok[1]) return "s-ok";
+  if (v >= s.watch[0] && v <= s.watch[1]) return "s-watch";
+  return "s-check";
+}
+
+function build() {
+  const card = s => `<div class="card tap" onclick="this.classList.toggle('open')">
+    <div class="top"><span>${s.label}</span><i class="dot" id="d-${s.key}"></i></div>
+    <div class="val" id="v-${s.key}"><span class="na">—</span></div><div class="about">${s.about}</div></div>`;
+  document.getElementById("hero").innerHTML = SENSORS.filter(s => s.hero).map(card).join("");
+  document.getElementById("grid").innerHTML = SENSORS.filter(s => !s.hero).map(card).join("");
+}
+
+function update(values) {
+  const now = Date.now(), dt = trip.last ? (now - trip.last) / 1000 : 0;
+  trip.last = now;
+  if ((values.speed || 0) > 1) { trip.moving += dt; if ((values.rpm || 0) === 0) trip.ev += dt; }
+  if (values.coolant != null) trip.maxCoolant = Math.max(trip.maxCoolant ?? -999, values.coolant);
+  if (values.battery12v != null) trip.min12v = Math.min(trip.min12v ?? 99, values.battery12v);
+  samples.push([new Date(now).toISOString(), ...SENSORS.map(s => values[s.key] ?? "")]);
+  if (samples.length > 20000) samples.shift();
+  for (const s of SENSORS) {
+    const v = values[s.key];
+    document.getElementById("v-" + s.key).innerHTML = v == null
+      ? `<span class="na">${unsupported.has(s.pid) ? "not reported" : "—"}</span>` : `${v}<small>${s.unit}</small>`;
+    document.getElementById("d-" + s.key).className = "dot " + statusOf(s, v);
+  }
+  renderTrip();
+}
+
+function renderTrip() {
+  const ev = trip.moving ? Math.round(100 * trip.ev / trip.moving) : 0;
+  const tiles = [["Drive time", fmtTime((Date.now() - trip.start) / 1000)],
+    ["Moving on electric only", ev + "%", "Moving time with the gas engine off"],
+    ["Highest coolant", trip.maxCoolant == null ? "—" : trip.maxCoolant + "°F"],
+    ["Lowest 12V", trip.min12v == null ? "—" : trip.min12v + "V"]];
+  document.getElementById("trip").innerHTML = tiles.map(([l, v, n]) => `<div class="card"><div class="top"><span>${l}</span></div>
+    <div class="val">${v}</div>${n ? `<div class="muted" style="font-size:11px;margin-top:2px">${n}</div>` : ""}</div>`).join("");
+}
+
+async function exportLog() {
+  if (!samples.length) { toast("No data yet. Connect and drive first."); return; }
+  const csv = [["time", ...SENSORS.map(s => s.key)].join(","), ...samples.map(r => r.join(","))].join("\n");
+  const name = `ct200h_drive_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`;
+  const file = new File([csv], name, { type: "text/csv" });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
+  } catch (e) { if (e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; a.click();
+}
+
+function copy(text, msg) {
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+    .then(() => toast(msg), () => { const t = document.createElement("textarea"); t.value = text;
+      document.body.appendChild(t); t.select(); try { document.execCommand("copy"); toast(msg); } catch (e) { toast("Couldn't copy"); } t.remove(); });
+}
+function copyLog() { copy(document.getElementById("log").textContent || "(log is empty)", "Log copied. Paste it to Claude."); }
+function toast(m) { const t = document.getElementById("toast"); t.textContent = m; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 3200); }
+
+function showSetup() {
+  const n = document.getElementById("setupNote");
+  n.innerHTML = `<b>To connect to your car:</b> this page needs a browser that supports Bluetooth.
+    On iPhone, install the free <b>Bluefy</b> app and open this page there. In the meantime, you can
+    <a href="#" style="color:var(--accent)" onclick="startDemo();return false">try demo mode</a>.`;
+  n.style.display = "block";
+}
+
+// =====================================================================
+// Demo mode (made-up data, no car needed)
+// =====================================================================
+let demoCodes = { stored: ["P0171"], pend: ["P0420"], milOn: true }, demoT = 0, demoTimer = null;
+const demoFreeze = { code: "P0171", values: { speed: 42.3, rpm: 1840, hv_battery: 54.1, coolant: 194,
+  battery12v: 14.12, load: 38.4, throttle: 21.2, stft: 14.8, ltft: 12.5, intake: 61 } };
+function startDemo() {
+  disconnect(); demo = true; resetTrip();
+  setStatus("Demo mode (made-up data)", "busy");
+  document.getElementById("connectBtn").textContent = "Stop demo";
+  clearInterval(demoTimer);
+  demoTimer = setInterval(() => {
+    if (!demo) return clearInterval(demoTimer);
+    demoT++; const r = (a, b) => a + Math.random() * (b - a);
+    const speed = Math.max(0, 30 + 25 * Math.sin(demoT / 25) + r(-2, 2)), on = speed > 28 || demoT % 60 < 15;
+    update({ speed: round(speed, 1), rpm: on ? Math.round(r(1100, 2400)) : 0,
+      hv_battery: round(58 + 8 * Math.sin(demoT / 18), 1), coolant: Math.round(Math.min(196, 120 + demoT * .8)),
+      battery12v: round(r(13.9, 14.3), 2), load: on ? round(r(20, 55), 1) : 0, throttle: on ? round(r(12, 30), 1) : 0,
+      stft: on ? round(r(-4, 4), 1) : 0, ltft: 3.1, intake: Math.round(48 + r(-1, 1)), fuel: null });
+  }, 1000);
+}
+
+build(); resetTrip();
+if (!navigator.bluetooth) showSetup();
+log(`page loaded. Web Bluetooth ${navigator.bluetooth ? "available" : "NOT available"} in this browser.`);
+</script>
+</body>
+</html>
